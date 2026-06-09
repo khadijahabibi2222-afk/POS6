@@ -2439,18 +2439,33 @@ async function importData(event){
 }
 async function doReset(type){
   if(!confirm('Are you sure? This cannot be undone.'))return;
-  if(type==='sales'){db.sales=[];db.finance=db.finance.filter(f=>f.cat==='purchase');}
-  else if(type==='stock')db.items.forEach(i=>i.stock=0);
-  else if(type==='finance')db.finance=[];
-  else{
-    showLoader('Resetting…');
-    await apiDelete();
-    db=await apiGet();
-    hideLoader();
-    render(_curPage);showToast('✓ Factory reset done');
-    return;
+  // Cancel any pending debounced save so it cannot overwrite the reset
+  clearTimeout(_saveTimer);
+  if(type==='sales'){
+    db.sales=[];
+    db.finance=db.finance.filter(f=>f.cat==='purchase');
+    await apiPut(db);
+    render(_curPage);showToast('✓ Sales reset done');
+  } else if(type==='stock'){
+    db.items.forEach(i=>i.stock=0);
+    await apiPut(db);
+    render(_curPage);showToast('✓ Stock reset done');
+  } else if(type==='finance'){
+    db.finance=[];
+    await apiPut(db);
+    render(_curPage);showToast('✓ Finance reset done');
+  } else {
+    // Factory reset — wipe server file then hard-reload so nothing stale survives in memory
+    showLoader('Resetting to defaults…');
+    try{
+      const r = await fetch('/api/db',{method:'DELETE'});
+      if(!r.ok) throw new Error('Server error '+r.status);
+      window.location.reload();
+    }catch(e){
+      hideLoader();
+      showToast('⚠ Reset failed: '+e.message);
+    }
   }
-  saveDB();render(_curPage);showToast('✓ Reset done');
 }
 function renderSetReset(){
   document.getElementById('set-view').innerHTML=`
